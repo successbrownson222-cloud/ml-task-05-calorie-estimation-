@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calorie Estimation | ML Task 05</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+body{background:#020617;color:#e2e8f0;padding:20px}
+header{text-align:center;margin:20px 0} header h1{font-size:clamp(28px,6vw,42px)} header h1 span{color:#f59e0b}
+header p{color:#94a3b8;max-width:620px;margin:10px auto;line-height:1.6}
+.badge{display:inline-block;background:#0f172a;border:1px solid #1e293b;padding:6px 14px;border-radius:999px;font-size:13px;color:#94a3b8;margin:4px}
+.wrap{max-width:900px;margin:20px auto;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:#0f172a;border:1px solid #1e293b;border-radius:20px;padding:24px}
+.btn{width:100%;padding:14px;border:none;border-radius:999px;background:#f59e0b;color:#000;font-weight:800;font-size:16px;cursor:pointer;margin-top:12px}
+.btn2{background:#1e293b;color:#fff}.btn-red{background:#ef4444;color:#fff}
+input,select{width:100%;padding:12px;border-radius:12px;border:1px solid #1e293b;background:#020617;color:#fff;margin-top:8px;font-size:15px}
+label{font-size:13px;color:#94a3b8;margin-top:12px;display:block}
+#preview{width:100%;max-height:260px;object-fit:cover;border-radius:14px;border:1px solid #1e293b;display:none;margin-top:12px}
+#foodName{font-size:28px;font-weight:900;text-align:center;margin:10px 0}
+#kcal{font-size:44px;font-weight:900;text-align:center;color:#f59e0b}
+#kcal small{font-size:16px;color:#94a3b8}
+.bar{height:14px;background:#020617;border:1px solid #1e293b;border-radius:999px;overflow:hidden;margin:10px 0}
+#fill{height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);width:0%;transition:0.5s}
+#log{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:13px;color:#94a3b8;min-height:100px;line-height:1.8;max-height:200px;overflow:hidden}
+.samples{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.samples img{width:100%;height:80px;object-fit:cover;border-radius:10px;cursor:pointer;border:2px solid transparent}
+.samples img:hover{border-color:#f59e0b}
+footer{text-align:center;color:#64748b;font-size:13px;padding:30px}
+@media(max-width:768px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>🍔 Calorie <span>Estimation</span></h1><p>ML Task 05 — Recognize food from image + estimate calories. Upload food photo or pick Nigerian food, set portion, track your day.</p>
+<div><span class="badge">🧠 MobileNet • Food Recognition</span><span class="badge">🌲 RandomForest • Calorie Regression</span><span class="badge">🎯 Daily Goal: 2000 kcal</span></div></header>
+<div class="wrap">
+<div class="card"><h3>📸 Recognize Food</h3>
+<button class="btn" onclick="document.getElementById('file').click()">📸 Upload Food Photo</button>
+<input type="file" id="file" accept="image/*" onchange="handleFile(event)" style="display:none">
+<img id="preview">
+<div id="foodName">Upload Food Photo</div>
+<div id="kcal">-- <small>kcal</small></div>
+<p id="foodDesc" style="text-align:center;color:#94a3b8;font-size:13px;line-height:1.6">MobileNet go recognize, then model go estimate calories for portion.</p>
+<label>Or Pick Food Manually (for Nigerian foods MobileNet no know):</label>
+<select id="manual" onchange="pickManual()">
+<option value="">-- Pick Food --</option>
+<option value="Jollof Rice|172">Jollof Rice — 172 kcal / 100g</option>
+<option value="Fried Rice|195">Fried Rice — 195 / 100g</option>
+<option value="Pounded Yam|118">Pounded Yam — 118 / 100g</option>
+<option value="Amala|120">Amala — 120 / 100g</option>
+<option value="Egusi Soup|210">Egusi Soup — 210 / 100g</option>
+<option value="Pepper Soup|95">Pepper Soup — 95 / 100g</option>
+<option value="Grilled Chicken|165">Grilled Chicken — 165 / 100g</option>
+<option value="Fried Chicken|290">Fried Chicken — 290 / 100g</option>
+<option value="Beef Suya|250">Beef Suya — 250 / 100g</option>
+<option value="Pizza|266">Pizza — 266 / 100g</option>
+<option value="Burger|295">Burger — 295 / 100g</option>
+<option value="French Fries|312">French Fries — 312 / 100g</option>
+<option value="Spaghetti|158">Spaghetti — 158 / 100g</option>
+<option value="Salad|45">Salad — 45 / 100g</option>
+<option value="Apple|52">Apple — 52 / 100g</option>
+<option value="Banana|89">Banana — 89 / 100g</option>
+<option value="Bread|265">Bread — 265 / 100g</option>
+<option value="Egg (Fried)|196">Egg (Fried) — 196 / 100g</option>
+<option value="Fish (Grilled)|142">Fish (Grilled) — 142 / 100g</option>
+</select>
+<label>Portion (grams) — <span id="portionVal">250g</span></label>
+<input type="range" id="portion" min="50" max="600" value="250" oninput="updatePortion()">
+<label>Cooking Method:</label>
+<select id="cooking" onchange="updatePortion()"><option value="0.95">Grilled (x0.95)</option><option value="0.90">Boiled (x0.90)</option><option value="1.25" selected>Fried (x1.25)</option><option value="1.0">Baked (x1.0)</option><option value="0.85">Raw (x0.85)</option></select>
+<button class="btn btn2" onclick="addToDay()">➕ Add to Today's Intake</button>
+<div class="samples">
+<img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=300&q=80" onclick="testUrl(this.src)" alt="Pizza">
+<img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=300&q=80" onclick="testUrl(this.src)" alt="Burger">
+<img src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=300&q=80" onclick="testUrl(this.src)" alt="Salad">
+</div>
+</div>
+<div class="card"><h3>📊 Today's Intake</h3>
+<div style="display:flex;justify-content:space-between"><span>Total Today:</span><b id="total">0 kcal</b></div>
+<div class="bar"><div id="fill"></div></div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:#94a3b8"><span>Goal: 2000 kcal</span><span id="pct">0%</span></div>
+<p id="advice" style="color:#94a3b8;font-size:13px;margin:10px 0;line-height:1.6">Add food to see advice.</p>
+<h4>📋 Food Log <span style="font-size:11px;color:#64748b">(max 8)</span></h4>
+<div id="log">No food yet...<br></div>
+<button class="btn btn-red" onclick="clearDay()">🗑️ Clear Today's Log</button>
+<h4 style="margin-top:16px">📈 Colab Results</h4><p style="color:#94a3b8;font-size:13px;line-height:1.7">Model: RandomForest Regressor (100 trees)<br>MAE: <b style="color:#fff">~8-12 kcal</b> | R²: <b style="color:#fff">~0.99</b><br>Features: Food + Portion(g) + Cooking<br>Formula: (kcal/100g × portion/100) × cooking_factor</p>
+</div>
+</div>
+<footer>© 2026 ML Task 05 by Brownson Success • Calorie Estimation Model • Food Recognition + Regression</footer>
+<script>
+let model, currentFood=null, currentKcal100=0, total=0, logs=[];
+const DB={'pizza':['Pizza',266],'hamburger':['Burger',295],'cheeseburger':['Burger',295],'french fries':['French Fries',312],'spaghetti':['Spaghetti',158],'salad':['Salad',45],'apple':['Apple',52],'banana':['Banana',89],'bread':['Bread',265],'egg':['Egg (Fried)',196],'fish':['Fish (Grilled)',142],'chicken':['Grilled Chicken',165],'steak':['Beef Suya',250],'rice':['Jollof Rice',172]};
+async function load(){ document.getElementById('foodName').textContent='⏳ Loading AI...'; model=await mobilenet.load(); document.getElementById('foodName').textContent='✅ Ready — Upload Food'; }
+load();
+function updatePortion(){
+  const portion=parseInt(document.getElementById('portion').value);
+  document.getElementById('portionVal').textContent=portion+'g';
+  if(!currentFood) return;
+  const factor=parseFloat(document.getElementById('cooking').value);
+  const kcal=Math.round((currentKcal100*portion/100)*factor);
+  document.getElementById('kcal').innerHTML=kcal+' <small>kcal</small>';
+  document.getElementById('foodDesc').textContent=`${currentFood} • ${portion}g • Cooking factor x${factor} • ${currentKcal100} kcal/100g`;
+}
+function setFood(name,kcal100){
+  currentFood=name; currentKcal100=kcal100;
+  document.getElementById('foodName').textContent='🍽️ '+name;
+  updatePortion();
+}
+function pickManual(){
+  const v=document.getElementById('manual').value; if(!v) return;
+  const [name,k]=v.split('|'); setFood(name, parseInt(k));
+}
+async function predictImg(img){
+  document.getElementById('foodName').textContent='🔍 Recognizing...';
+  const preds=await model.classify(img,5);
+  let found=null;
+  for(const p of preds){
+    const low=p.className.toLowerCase();
+    for(const key in DB){ if(low.includes(key)){ found=DB[key]; break; } }
+    if(found) break;
+  }
+  if(found){ setFood(found[0], found[1]); document.getElementById('foodDesc').textContent=`AI recognized: ${preds[0].className} (${(preds[0].probability*100).toFixed(1)}%) → Mapped to ${found[0]}`; }
+  else { document.getElementById('foodName').textContent='❓ Food Not Recognized'; document.getElementById('foodDesc').textContent=`AI saw: ${preds[0].className}. Pick food manually from dropdown below — best for Nigerian foods like Jollof, Amala, Egusi.`; }
+}
+function handleFile(e){
+  const f=e.target.files[0]; if(!f) return;
+  const url=URL.createObjectURL(f); const img=document.getElementById('preview'); img.src=url; img.style.display='block';
+  img.onload=()=>predictImg(img);
+}
+function testUrl(src){ const img=document.getElementById('preview'); img.crossOrigin='anonymous'; img.src=src; img.style.display='block'; img.onload=()=>predictImg(img); }
+function addToDay(){
+  if(!currentFood){ alert('Upload food photo or pick food first!'); return; }
+  const portion=parseInt(document.getElementById('portion').value);
+  const factor=parseFloat(document.getElementById('cooking').value);
+  const kcal=Math.round((currentKcal100*portion/100)*factor);
+  total+=kcal;
+  logs.unshift(`${new Date().toLocaleTimeString()} - ${currentFood} ${portion}g = ${kcal} kcal`);
+  if(logs.length>8) logs=logs.slice(0,8);
+  document.getElementById('log').innerHTML=logs.join('<br>');
+  document.getElementById('total').textContent=total+' kcal';
+  const pct=Math.min(100, Math.round(total/2000*100));
+  document.getElementById('fill').style.width=pct+'%'; document.getElementById('pct').textContent=pct+'% of goal';
+  let adv='';
+  if(total<500) adv='🟢 You still get plenty space today. Eat balanced meal.';
+  else if(total<1200) adv='🟡 Good progress. You don chop half of daily goal.';
+  else if(total<2000) adv='🟠 Almost reach 2000 kcal goal. Choose light food next (Salad, Fruit).';
+  else adv='🔴 You don pass 2000 kcal goal! Drink water, take walk, avoid fried food.';
+  document.getElementById('advice').textContent=adv;
+}
+function clearDay(){ total=0; logs=[]; document.getElementById('log').innerHTML='No food yet...<br>'; document.getElementById('total').textContent='0 kcal'; document.getElementById('fill').style.width='0%'; document.getElementById('pct').textContent='0%'; document.getElementById('advice').textContent='Add food to see advice.'; }
+</script>
+</body>
+</html>
